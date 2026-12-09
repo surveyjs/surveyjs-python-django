@@ -17,13 +17,12 @@ DAY = 24 * 3600
 
 
 # region sjs:choices-from-web.server
-# GET /api/offices?region= — {region} from the form arrives as a query parameter
 def offices(request: HttpRequest) -> JsonResponse:
     region = request.GET.get("region", "")
     return JsonResponse(list(Office.objects.filter(region=region).order_by("name").values("id", "name")), safe=False)
 
 
-# GET /api/countries — a proxy: the browser can't call a service without CORS, your server can
+# Fetch country choices through the backend to avoid cross-origin requests from the browser
 async def countries(request: HttpRequest) -> JsonResponse:
     countries = await cache.aget("countries")
     if countries is None:
@@ -32,9 +31,10 @@ async def countries(request: HttpRequest) -> JsonResponse:
             countries = sorted(({"code": c["cca2"], "name": c["name"]["common"]} for c in answer.raise_for_status().json()),
                                key=lambda country: country["name"])
             await cache.aset("countries", countries, DAY)
-        except Exception as error:   # down, or a different answer: the bundled list for 10 minutes, not a timeout each
+        except Exception as error:
             log.warning("restcountries.com failed (%s); serving shared/seed/countries.json", error)
             countries = json.loads(BUNDLED_COUNTRIES.read_text(encoding="utf-8"))
+            # Cache the bundled list to avoid retrying the provider on every request
             await cache.aset("countries", countries, 10 * 60)
     return JsonResponse(countries, safe=False, headers={"Cache-Control": "public, max-age=86400"})
 # endregion

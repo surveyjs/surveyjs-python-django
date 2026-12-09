@@ -32,40 +32,41 @@ class EditTogetherConsumer(AsyncWebsocketConsumer):
     participant: Participant
 
     # region sjs:edit-together.server
-    # The same kind of relay as Fill Forms Together, keeping an append-only log instead of a value map:
-    # Creator records must be replayed in order. It runs in this app's process, on its port.
+    # Keep edits in order so that new participants can replay them
     async def connect(self):
         form_id, user = self.scope["url_route"]["kwargs"]["form_id"], self.scope["user"]
         key = room_key.for_scope(self.scope, form_id)
-        if not await acan(user, "edit-forms") or not FORM_ID.match(form_id) or key is None:   # like saving, editing together is for editors
-            await self.close()   # before accept(): the browser sees a refused handshake
+        if not await acan(user, "edit-forms") or not FORM_ID.match(form_id) or key is None:
+            await self.close()
             return
         await self.accept()
-        self.room = await edit_room.join(key, lambda: database_sync_to_async(saved_definition)(form_id))   # seed = the saved definition
-        async with self.room.lock:   # the log in init, then every record after it: none twice, none missed
+        self.room = await edit_room.join(key, lambda: database_sync_to_async(saved_definition)(form_id))
+        async with self.room.lock:
             self.participant = self.room.add(display_name(self.scope, user.get_full_name()))
             await self.channel_layer.group_add(self.room.group, self.channel_name)
+            # Initialize the editor before sending presence updates
             await self.send(text_data=dumps({"type": "init", "clientId": self.participant.id, "colorIndex": self.participant.slot,
                                              "color": self.room.color(self.participant), "seed": self.room.seed,
-                                             "log": self.room.log}))   # init first
+                                             "log": self.room.log}))
             if peers := self.room.roster(self.participant):
                 await self.send(text_data=dumps({"type": "presence-sync", "peers": peers}))
 
     async def receive(self, text_data=None, bytes_data=None):
-        message = parse(text_data)   # records stay opaque: {} is relayed as {}
+        # Preserve empty JSON objects when forwarding messages
+        message = parse(text_data)
         if not isinstance(message, dict):
             return
-        if message.get("type") == "append" and message.get("payload") is not None:   # append, then fan out
+        if message.get("type") == "append" and message.get("payload") is not None:
             async with self.room.lock:
                 self.room.log.append(message["payload"])
                 await self.broadcast({"type": "record", "from": self.participant.id, "payload": message["payload"]})
         elif message.get("type") == "presence" and message.get("state") is not None and len(text_data) <= 4096:
             self.participant.state = message["state"]
             await self.broadcast({"type": "presence", "peer": self.room.peer(self.participant)})
-        # unknown types: ignore
 
     async def disconnect(self, code):
-        if hasattr(self, "participant"):   # presence-leave to the others; the log lives until the room empties
+        if hasattr(self, "participant"):
+            # Give participants a short window to reconnect before discarding the empty room
             edit_room.leave(self.room, self.participant)
             await self.broadcast({"type": "presence-leave", "clientId": self.participant.id})
             await self.channel_layer.group_discard(self.room.group, self.channel_name)

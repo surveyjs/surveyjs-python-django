@@ -21,7 +21,7 @@ from examples.tests.helpers import DOCS, ApiClient, asgi_client, page_config
 STEPS = read_manifest()["steps"]
 SLUGS = [step["slug"] for step in STEPS]
 START_OVER = ["save-response", "load-definition-variables-data", "resume-progress", "store-files", "choices-from-web",
-              "async-functions", "relational-storage", "validate-response", "extract-from-paper"]
+              "async-functions", "relational-storage", "records-edit", "validate-response", "extract-from-paper"]
 SPECIFIERS = ["survey-core", "survey-core/collaboration", "survey-core/i18n", "survey-js-ui", "survey-creator-core",
               "survey-creator-core/collaboration", "survey-creator-js", "survey-analytics", "chart.js", "@kurkle/color",
               "lodash/debounce", "highlight.js/lib/core"]
@@ -73,6 +73,15 @@ class PageTests(TestCase):
             self.assertEqual(imports[f"highlight.js/lib/languages/{language}"],
                              f"https://unpkg.com/@highlightjs/cdn-assets@11.12.0/es/languages/{language}.min.js")
 
+    def test_every_bare_import_of_the_shared_modules_is_in_the_import_map(self) -> None:
+        """A new copy of shared/ can import a package the map doesn't name yet (highlight.js's java, 3.3.1): the
+        browser then refuses the whole module."""
+        imports = import_map(self.html("/examples/save-response"))["imports"]
+        shared = settings.BASE_DIR / "shared"
+        for path in sorted([*(shared / "client").glob("*.js"), *(shared / "ui").glob("*.js")]):
+            for specifier in re.findall(r"""^\s*import\s[^'"]*?['"]([^'"./][^'"]*)['"]""", path.read_text(encoding="utf-8"), re.M):
+                self.assertIn(specifier, imports, f"{path.name} imports {specifier}")
+
     def test_a_script_tag_in_a_stored_definition_or_a_query_value_cant_end_the_inline_script(self) -> None:
         definition = {"title": "</script><script>alert(1)</script>", "elements": [{"type": "text", "name": "q1", "title": "é & <b>"}]}
         Form.objects.filter(key="work-order").update(json=json.dumps(definition))
@@ -84,7 +93,7 @@ class PageTests(TestCase):
         self.assertNotIn("</script><b>", record)
         self.assertIn("&lt;/script&gt;&lt;b&gt;", record)
 
-    def test_start_over_is_on_exactly_the_nine_pages_between_the_other_actions_and_the_component(self) -> None:
+    def test_start_over_is_on_exactly_the_ten_pages_between_the_other_actions_and_the_component(self) -> None:
         for slug in SLUGS:
             html = self.html(f"/examples/{slug}")
             self.assertEqual('id="start-over"' in html, slug in START_OVER, slug)
@@ -127,7 +136,8 @@ class PageTests(TestCase):
         self.assertIn("Step-by-Step Python Backend Integration with Django", catalog)
         self.assertIn("Build a Python Backend for&nbsp;Your SurveyJS Forms", catalog)
         self.assertIn(">Django integration guide</a>", catalog)
-        self.assertEqual(catalog.count(">Run Example</a>"), 18)
+        self.assertEqual(catalog.count(">Run Example</a>"), 21)
+        self.assertIn("/shared/ui/images/icon-table.svg", catalog)   # the fifth hero card: Work with Records
         self.assertNotRegex(catalog, r"\bPHP\b|Laravel|FastAPI")
         self.assertIn("Generating the PDF...", self.html("/examples/server-pdf/loading"))
         claim = self.html("/claim")

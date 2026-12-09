@@ -1,5 +1,5 @@
-"""Database plumbing the views share: SQLite's json_extract() as an ORM function, and where a request's data
-lives (the app's database and uploads folder, or in demo mode a visitor's copy of both).
+"""Database plumbing the views share: SQLite's json_extract() as an ORM function, a Unicode lower(), and where a
+request's data lives (the app's database and uploads folder, or in demo mode a visitor's copy of both).
 
 The only SQL written by hand in the examples is here, in the migrations and in demo/sandbox.py's copy.
 """
@@ -25,6 +25,18 @@ class JsonExtract(Func):
 
     def __init__(self, field: str, path: str, **extra: Any) -> None:
         super().__init__(field, Value(path), **extra)
+
+
+def unicode_lower(sender: Any, connection: Any, **kwargs: Any) -> None:
+    """On every new connection (the connection_created signal, examples/apps.py): SQLite's lower() folds ASCII only.
+    records-query's text filters compare Lower(field) with a value Python lowered, so "É" must become "é" here too,
+    as in the list's own filter."""
+    if connection.vendor == "sqlite":
+        connection.connection.create_function("lower", 1, _lower, deterministic=True)
+
+
+def _lower(value: object) -> object:
+    return value.lower() if isinstance(value, str) else value
 
 
 def rowid() -> RawSQL:

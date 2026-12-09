@@ -1,8 +1,8 @@
 """Seeds the tables from shared/seed/*.json, the files every platform seeds from, after `migrate`.
 
-Idempotent: an existing database keeps its data and only gains the forms it is missing. ExamplesConfig.ready()
-connects it to post_migrate, so `python manage.py migrate` (and `manage.py serve`, which runs it) leaves a fresh
-DATA_DIR ready for the first request.
+Idempotent: an existing database keeps its data and only gains the forms it is missing, and the orders when it
+has none. ExamplesConfig.ready() connects it to post_migrate, so `python manage.py migrate` (and `manage.py serve`,
+which runs it) leaves a fresh DATA_DIR ready for the first request.
 """
 
 import json
@@ -14,7 +14,7 @@ from django.contrib.auth.models import Group, Permission
 from django.db import transaction
 
 from examples.integration.stored_json import created_at, dumps
-from examples.models import Claim, Customer, Form, Office, Response, ShippingRate, User, VariablePreset
+from examples.models import Claim, Customer, Form, Office, Order, Response, ShippingRate, User, VariablePreset
 
 
 def _shared(path: str) -> Any:
@@ -39,11 +39,23 @@ def seed(using: str = "default") -> bool:
     Form.objects.using(using).bulk_create(
         Form(key=key, json=dumps(_shared(f"definitions/{file}"))) for key, file in forms.items() if key not in existing)
 
+    # The orders whenever the table is empty, so a database seeded before Work with Records gets them too
+    if not Order.objects.using(using).exists():
+        seed_orders(using)
+
     if User.objects.using(using).exists():
         return False
     with transaction.atomic(using=using):
         _seed_rows(using)
     return True
+
+
+def seed_orders(using: str = "default") -> None:
+    """Replace every order with shared/seed/orders.json, ids included: the first seed, and records-edit's Start over.
+    SQLite's AUTOINCREMENT never gives a deleted id again, so an order added after Start over gets a new one."""
+    with transaction.atomic(using=using):
+        Order.objects.using(using).all().delete()
+        Order.objects.using(using).bulk_create(Order(**order) for order in _shared("seed/orders.json"))
 
 
 def _seed_rows(using: str) -> None:

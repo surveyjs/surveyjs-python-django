@@ -35,6 +35,9 @@ HEADER = "Step-by-Step Python Backend Integration with Django"
 SECTIONS = [
     ("Run Forms", "preview", "SurveyJS Form Library displays forms in the browser. Start with a Python endpoint that "
      "saves submitted answers, then add the workflows your application needs."),
+    ("Work with Records", "table", "Use a Dynamic Matrix in SurveyJS Form Library to display database records. Filter, "
+     "sort, and paginate records in the browser or on the server, and let users add, edit, and delete records through "
+     "your Python backend."),
     ("Analyze Results with Dashboard", "graph", "SurveyJS Dashboard lets users analyze responses with interactive "
      "charts in the browser. Your Python backend supplies the saved responses."),
     ("Edit Forms in Survey Creator", "embed-creator", "Survey Creator lets users build and edit forms in the browser. "

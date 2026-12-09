@@ -68,6 +68,14 @@ def exists(sandbox_id: object) -> bool:
     return is_valid_id(sandbox_id) and _paths(str(sandbox_id)).database.is_file()
 
 
+def _tables(database: Path) -> frozenset[str]:
+    connection = sqlite3.connect(database)
+    try:
+        return frozenset(row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'"))
+    finally:
+        connection.close()
+
+
 def resolve(sandbox_id: str) -> Sandbox:
     """The visitor's sandbox, created from the seeded database on first use, registered as a database alias, and
     marked as used now."""
@@ -75,6 +83,12 @@ def resolve(sandbox_id: str) -> Sandbox:
         raise ValueError("Invalid sandbox id")
     sandbox = _paths(sandbox_id)
     with _creating:
+        # First use in this process: a copy made before a migration that added a table (orders, for Work with
+        # Records) is replaced, and its visitor starts over. Nothing has connected to it yet.
+        if (sandbox.alias not in connections.settings and sandbox.database.is_file()
+                and _tables(sandbox.database) != _tables(connections.settings["default"]["NAME"])):
+            for suffix in ("", "-wal", "-shm"):
+                Path(f"{sandbox.database}{suffix}").unlink(missing_ok=True)
         if not sandbox.database.is_file():
             sandbox.uploads.mkdir(parents=True, exist_ok=True)
             # backup(), not a file copy: the seeded database is in WAL mode and may have pages in its -wal file

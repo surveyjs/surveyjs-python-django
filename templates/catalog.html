@@ -35,8 +35,8 @@ The class strings that repeat below:
         </p>
     </div>
 
-    {# Phones: one column, tablets: two, desktops: one row #}
-    <nav class="mx-auto max-w-sjs-content px-4 md:px-6 mt-2.5 grid gap-3 md:mt-0 md:grid-cols-2 xl:grid-cols-4" aria-label="Sections">
+    {# Phones: one column, tablets: three, desktops: one row #}
+    <nav class="mx-auto max-w-sjs-content px-4 md:px-6 mt-2.5 grid gap-3 md:mt-0 md:grid-cols-3 xl:grid-cols-5" aria-label="Sections">
         {% for section in sections %}
             <a class="flex flex-col items-start gap-6 rounded-3xl border border-sjs-line bg-white p-6 text-sjs-para-md text-sjs-fg no-underline hover:bg-sjs-back-gray" href="#{{ section.anchor }}">
                 <span class="flex rounded-lg bg-sjs-10 p-2"><img src="/shared/ui/images/icon-{{ section.icon }}.svg" width="24" height="24" alt=""></span>

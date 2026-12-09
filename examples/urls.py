@@ -19,6 +19,9 @@ from examples.views import (
     extract_from_paper,
     lint_definition,
     load_definition_variables_data,
+    records_edit,
+    records_load,
+    records_query,
     relational_storage,
     resume_progress,
     save_response,
@@ -46,6 +49,12 @@ urlpatterns = [
     path("api/shipping", by_method(GET=async_functions.shipping)),
     path("api/claims", by_method(POST=relational_storage.save_claim)),
     # fill-together: WebSocket /ws/rooms/<record_id> (examples/routing.py)
+
+    # Work with Records (records-edit reads with records-load's GET /api/orders)
+    path("api/orders", by_method(GET=records_load.load_orders, POST=records_edit.add_order)),
+    path("api/orders/query", by_method(POST=records_query.query_orders)),
+    path("api/orders/count", by_method(POST=records_query.count_orders)),
+    path("api/orders/<str:order_id>", by_method(PATCH=records_edit.change_order, DELETE=records_edit.delete_order)),
 
     # Analyze Results with Dashboard: GET /api/responses, above
 

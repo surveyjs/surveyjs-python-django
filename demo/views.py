@@ -1,6 +1,8 @@
 """Demo only: GET /demo/stored/<slug>, the Data panel ("What the server stored"). A fixed, whitelisted read per
 example through the ORM, never arbitrary SQL. The section names and row fields are the reference's
-(App\\Support\\Demo::stored()): the contract test and the browser tests read them."""
+(App\\Support\\Demo::stored()): the contract test and the browser tests read them.
+
+Also records-edit's Start over, POST /demo/orders/reset."""
 
 import json
 import re
@@ -9,12 +11,17 @@ from typing import Any
 
 from django.conf import settings
 from django.core.cache import cache
+from django.db import router
 from django.db.models import Model
-from django.http import Http404, HttpRequest, JsonResponse
+from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_POST
 
 from examples.db import JsonExtract, rowid
-from examples.models import Claim, Customer, File, Form, Office, Progress, Response, ShippingRate, VariablePreset
+from examples.integration.orders import records
+from examples.models import Claim, Customer, File, Form, Office, Order, Progress, Response, ShippingRate, VariablePreset
 from examples.relay.room_key import room_key, snapshot_path
+from examples.seed import seed_orders
 
 _ROOM = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 _ID = re.compile(r"^\s*\+?\d+\s*$")
@@ -62,6 +69,22 @@ def _row_counts() -> dict[str, int]:
             "files": File.objects.count(), "claims": Claim.objects.count(), "variable_presets": VariablePreset.objects.count()}
 
 
+def _changed_orders() -> dict[str, Any]:
+    """records-edit: the orders that differ from shared/seed/orders.json, which Start over puts back."""
+    seed_path = settings.BASE_DIR / "shared" / "seed" / "orders.json"
+    seed = {order["id"]: order for order in json.loads(seed_path.read_text(encoding="utf-8"))}
+    rows = records(Order.objects.order_by("id"))
+    changed = [{"changed": fields, **row} for row in rows if row["id"] in seed
+               if (fields := [field for field in row if row[field] != seed[row["id"]].get(field)])]
+    ids = {row["id"] for row in rows}
+    return {
+        "orders": f"{len(rows)} rows",
+        "added": [row for row in rows if row["id"] not in seed],
+        "changed": changed,
+        "removed": [id for id in seed if id not in ids],
+    }
+
+
 def _relay_room(request: HttpRequest, relay: str) -> Any:
     room = request.GET.get("room", "")
     if not _ROOM.match(room):
@@ -104,6 +127,10 @@ def sections(slug: str, request: HttpRequest) -> dict[str, Any] | None:
             return _claims(id)
         case "fill-together":
             return {"relay room": _relay_room(request, "fill"), "responses": _responses("job-sheet", id, 3)}
+        case "records-load" | "records-query":
+            return {"orders": f"{Order.objects.count()} rows"}
+        case "records-edit":
+            return _changed_orders()
         case "dashboard":
             return {"responses": Response.objects.filter(form_id="feedback").count()}
         case "creator-load-save":
@@ -132,3 +159,14 @@ def stored(request: HttpRequest, slug: str) -> JsonResponse:
     if found is None:
         raise Http404("Unknown example")
     return JsonResponse(found)
+
+
+@csrf_exempt   # the page's fetch sends no CSRF token: Sec-Fetch-Site stands in for it
+@require_POST
+def reset_orders(request: HttpRequest) -> HttpResponse:
+    """records-edit's Start over: the seeded orders again (in demo mode, in the visitor's sandbox). Same-origin only:
+    the page's fetch sends Sec-Fetch-Site: same-origin, a cross-site form post doesn't."""
+    if request.headers.get("Sec-Fetch-Site") != "same-origin":
+        return JsonResponse({"error": "Start over works from this site's page only"}, status=403)
+    seed_orders(router.db_for_write(Order) or "default")
+    return HttpResponse(status=204)

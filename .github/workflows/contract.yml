@@ -1,4 +1,4 @@
-# Checks that this repository still matches the integration docs (contract server-integration-v4): Django's tests
+# Checks that this repository still matches the integration docs (contract server-integration-v5): Django's tests
 # (every row of the SurveyJS service status mapping, mocked), the migrations, the system checks, the manifest and
 # regions, the committed CSS, then the shared contract test twice: without the service, and with it plus the AI stub.
 # Between the two, the browser tests (shared/browser-tests and browser-tests/, Playwright and Chromium) run every page,

@@ -33,6 +33,15 @@ def read_json(request: HttpRequest) -> Any:
         raise ApiError(400, "The request body is not valid JSON") from None
 
 
+def read_json_or_none(request: HttpRequest) -> Any:
+    """read_json(), with None for a body that isn't JSON: the records views answer it with their own error
+    ("Expected { skip, take, filter, sort }", "Expected an order: a JSON object")."""
+    try:
+        return read_json(request)
+    except ApiError:
+        return None
+
+
 def dumps(value: Any) -> str:
     """JSON text for storage: ensure_ascii=False keeps "naïve — 東京" readable, compact separators, 1.0 stays 1.0."""
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)

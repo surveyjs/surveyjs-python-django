@@ -9,23 +9,32 @@ from django.test import SimpleTestCase
 from demo.code_panel import regions_in
 from examples.management.commands.surveyjs_check import PLUMBING, check
 
+RAW_BODY = "Decode the raw body so that empty JSON objects stay objects"
+DECODE = "read_json(request)"   # examples/integration/stored_json.py: json.loads of request.body, not request.POST
+
+# The texts are the reference's DisplayedRegionsTest (the meta prompt's "The comments a test checks"), with this
+# platform's code for the reference's part
 PITFALLS = [
-    ("examples/views/save_response.py", "save-response.server", ["The raw body, not request.POST", "{} stays {}"]),
-    ("examples/views/resume_progress.py", "resume-progress.server", ["The raw body, not request.POST", "{} stays {}"]),
-    ("examples/views/relational_storage.py", "relational-storage.server", ["The raw body, not request.POST", "keys come from valueName"]),
-    ("examples/views/creator_load_save.py", "creator-load-save.server", ["The raw body, not request.POST", "{} stays {}"]),
-    ("examples/views/variable_presets.py", "variable-presets.server", ["The raw body, not request.POST", "{} stays {}"]),
-    ("examples/views/validate_response.py", "validate-response.server", ["The raw body, not request.POST", "fail closed"]),
-    ("examples/views/lint_definition.py", "lint-definition.server", ["keeps {} as {}", "fail closed"]),
-    ("examples/views/store_files.py", "store-files.server", ['"files[]"', 'Not request.FILES["files[]"]: that is only the last file',
-                                                             "by the bytes, never the client's type", "never by the client"]),
-    ("examples/views/store_files.py", "store-files.download", ["404, not 403", "nosniff and sandbox"]),
-    ("examples/views/choices_from_web.py", "choices-from-web.server", ["the browser can't call a service without CORS"]),
-    ("examples/views/dashboard.py", "dashboard.server", ["as stored", "ISO 8601 UTC strings compare as dates"]),
-    ("examples/views/extract_from_paper.py", "extract-from-paper.server", ["JSON with base64", "logged by status only"]),
-    ("examples/views/load_definition_variables_data.py", "load-definition-variables-data.server", ["json_script"]),
-    ("examples/consumers/fill_together.py", "fill-together.server", ["your session check", "refused handshake"]),
-    ("examples/consumers/edit_together.py", "edit-together.server", ["editing together is for editors", "refused handshake"]),
+    ("examples/views/save_response.py", "save-response.server", [RAW_BODY, DECODE]),
+    ("examples/views/load_definition_variables_data.py", "load-definition-variables-data.server",
+     ["Return an empty JSON object when there are no saved answers", "else {}"]),
+    ("examples/views/resume_progress.py", "resume-progress.server", [RAW_BODY, DECODE]),
+    ("examples/views/store_files.py", "store-files.server", ["Use a generated storage key and keep the original filename as metadata"]),
+    ("examples/views/store_files.py", "store-files.download",
+     ["Use the same status for missing and inaccessible files to conceal their existence", "404", "nosniff", "sandbox"]),
+    ("examples/views/relational_storage.py", "relational-storage.server", [RAW_BODY, DECODE]),
+    ("examples/views/dashboard.py", "dashboard.server", ["Reuse the stored JSON text when returning answers alone"]),
+    ("examples/views/creator_load_save.py", "creator-load-save.server", [RAW_BODY, DECODE]),
+    ("examples/views/variable_presets.py", "variable-presets.server", [RAW_BODY, DECODE]),
+    ("examples/views/validate_response.py", "validate-response.server",
+     [RAW_BODY, DECODE, "An empty JSON object is the validator's success result"]),
+    ("examples/views/lint_definition.py", "lint-definition.server", [RAW_BODY, DECODE]),
+    ("examples/views/records_query.py", "records-query.server",
+     ["Use the order ID to break ties", "Count all matching orders before taking a page"]),
+    ("examples/integration/filter_tree.py", "records-query.filter",
+     ["Include null values in negated comparisons", "Apply trimmed, case-insensitive text equality"]),
+    ("examples/views/records_edit.py", "records-edit.server",
+     ["Return the saved order so that the matrix can use its assigned ID", "Update only the fields sent by the client"]),
 ]
 
 
@@ -35,10 +44,19 @@ class RegionTests(SimpleTestCase):
             region = regions_in(path).get(id)
             self.assertIsNotNone(region, f"{path} has sjs:{id}")
             for comment in comments:
-                self.assertIn(comment, region.code, f"sjs:{id} explains: {comment}")
+                self.assertIn(comment, region.code, f"sjs:{id} lost: {comment}")
+
+    def test_the_django_pitfalls_are_in_the_regions(self) -> None:
+        """This platform's own: Option A escapes with json_script, a transaction opens on the router's database, and
+        the filter's negations keep the null rows (~Q alone would drop them)."""
+        self.assertIn("json_script", regions_in("examples/views/load_definition_variables_data.py")["load-definition-variables-data.server"].code)
+        self.assertIn("router.db_for_write(Claim)", regions_in("examples/views/relational_storage.py")["relational-storage.server"].code)
+        query = regions_in("examples/integration/filter_tree.py")["records-query.filter"].code
+        self.assertIn("Q(IsNull(field, True)) | ~test", query)
+        self.assertIn("Lower(Trim(", query)
 
     def test_server_regions_show_no_plumbing(self) -> None:
-        for folder in ("views", "consumers"):
+        for folder in ("views", "consumers", "integration"):
             for path in sorted((settings.BASE_DIR / "examples" / folder).glob("*.py")):
                 for id, found in regions_in(path.relative_to(settings.BASE_DIR).as_posix()).items():
                     for token in PLUMBING:

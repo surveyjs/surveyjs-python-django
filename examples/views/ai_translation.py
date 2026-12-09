@@ -12,7 +12,6 @@ from examples.integration.stored_json import read_json
 
 
 # region sjs:ai-translation.server
-# POST /api/translate — strings in, translated strings out (same order); nothing goes to SurveyJS
 async def translate(request: HttpRequest) -> JsonResponse:
     if not settings.AI_API_KEY:
         return JsonResponse({"error": "Set AI_API_KEY to enable translation"}, status=501)
@@ -21,10 +20,11 @@ async def translate(request: HttpRequest) -> JsonResponse:
     if not isinstance(strings, list) or not all(isinstance(text, str) for text in strings):
         return JsonResponse({"error": "Expected { strings, from, to }"}, status=400)
 
-    translated = await AiTranslation().translate(strings, body.get("from", ""), body.get("to", ""))   # your provider
+    # Call the translation provider using the server's configured API key
+    translated = await AiTranslation().translate(strings, body.get("from", ""), body.get("to", ""))
     if not isinstance(translated, list) or len(translated) != len(strings) \
             or not all(isinstance(text, str) for text in translated):
         return JsonResponse({"error": "The AI provider returned an unexpected answer"}, status=502)
 
-    return JsonResponse(translated, safe=False)   # what options.callback() takes
+    return JsonResponse(translated, safe=False)
 # endregion

@@ -3,8 +3,6 @@ completed one. Nothing is saved here: the visitor reviews the draft and the page
 
 import base64
 import json
-from contextlib import suppress
-from typing import Any
 
 from django.http import HttpRequest, HttpResponse, JsonResponse
 
@@ -32,21 +30,20 @@ async def blank_work_order(request: HttpRequest) -> HttpResponse:
 
 
 # region sjs:extract-from-paper.server
-# POST /api/work-orders/extract — send the uploaded scan to the SurveyJS service; return a draft response
 async def extract_work_order(request: HttpRequest) -> JsonResponse:
     if (scan := request.FILES.get("scan")) is None and "scan" not in request.POST:
         return JsonResponse({"error": 'Upload the scan in a field named "scan"'}, status=400)
-    if scan is None or scan.size > MAX_BYTES:   # a text field named "scan" isn't a file
+    if scan is None or scan.size > MAX_BYTES:
         return JsonResponse({"error": "The scan must be a file of 5 MB or less"}, status=413)
-    if detect_type(raw := scan.read()) is None:   # by the first bytes, never the client's Content-Type
+    if detect_type(raw := scan.read()) is None:
         return JsonResponse({"error": "The file is not a PDF, PNG, JPEG, WebP or GIF document"}, status=400)
     schema = json.loads((await Form.objects.aget(key="work-order")).json)
     surveyjs = SurveyJsService()
+    # Send the schema and the Base64-encoded scan in the service's JSON payload
     out = await surveyjs.post("/extract", {"schema": schema, "document": base64.b64encode(raw).decode()}, timeout=120)
-    result: Any = None
-    with suppress(ValueError):   # JSON with base64 went out, not multipart; an answer that isn't JSON fails closed
-        result = json.loads(out.content)
-    match out.status_code, result:   # nothing is saved: a person reviews the draft
+    result = surveyjs.json_of(out)
+    # Return a draft for the user to review before saving
+    match out.status_code, result:
         case 200, {"data": dict() as answers}:
             return JsonResponse({"answers": answers, "confidence": result.get("confidence", []), "uniqueId": result.get("uniqueId")})
         case 400, {"error": "INVALID_DOCUMENT"}:
@@ -55,5 +52,5 @@ async def extract_work_order(request: HttpRequest) -> JsonResponse:
             return JsonResponse({"error": "The SurveyJS service has no AI provider configured"}, status=503)
         case 502, {"error": "EXTRACTION_FAILED"}:
             return JsonResponse({"error": "Could not extract the response from the document"}, status=502)
-    surveyjs.unexpected("/extract", out, log_body=False)   # fail closed, logged by status only
+    surveyjs.unexpected("/extract", out, log_body=False)
 # endregion

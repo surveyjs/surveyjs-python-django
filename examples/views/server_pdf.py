@@ -12,11 +12,11 @@ DEFINITIONS = settings.BASE_DIR / "shared" / "definitions"
 
 
 # region sjs:server-pdf.server
-# GET /api/claims/<id>/pdf — ask the SurveyJS service for the filled form and pass the PDF through
 async def claim_pdf(request: HttpRequest, claim_id: int) -> HttpResponse:
     if (claim := await Response.objects.filter(form_id="claim", id=claim_id).afirst()) is None:
         return JsonResponse({"error": "Unknown claim"}, status=404)
-    match claim.definition_version:   # use the schema version recorded with the response
+    # Use the schema version recorded with the response when available
+    match claim.definition_version:
         case "v1" | "v2" as version:
             definition = (DEFINITIONS / f"relational-storage.{version}.json").read_text(encoding="utf-8")
         case None:

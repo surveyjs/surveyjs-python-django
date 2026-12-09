@@ -1,8 +1,9 @@
 """Routing helpers: one view per HTTP method on a path, and the WebSocket routes of the two relays.
 
-Django dispatches by path, and two contract paths carry methods from different examples: POST /api/responses
+Django dispatches by path, and three contract paths carry methods from different examples: POST /api/responses
 (save-response) and GET /api/responses (dashboard), GET /api/forms/<id> (load-definition-variables-data) and PUT
-(creator-load-save). by_method() picks the view by method, so each example keeps its own module.
+(creator-load-save), GET /api/orders (records-load) and POST (records-edit). by_method() picks the view by method,
+so each example keeps its own module.
 """
 
 from collections.abc import Callable

@@ -12,11 +12,10 @@ from examples.models import Form
 
 
 # region sjs:creator-load-save.server
-# PUT /api/forms/<id> — store the definition as-is: it's one JSON document
 def put_form(request: HttpRequest, form_id: str) -> HttpResponse:
-    if not can(request.user, "edit-forms"):   # editing is an admin action: 403 otherwise
+    if not can(request.user, "edit-forms"):
         return JsonResponse({"error": "You don't have editor rights: only editors can change forms"}, status=403)
-    # The raw body, not request.POST or a serializer: a serializer would drop the keys it doesn't declare
-    Form.objects.update_or_create(key=form_id, defaults={"json": dumps(read_json(request))})   # {} stays {}, 1.0 stays 1.0
-    return HttpResponse(status=204)   # the next page load renders the new version
+    # Decode the raw body so that empty JSON objects stay objects
+    Form.objects.update_or_create(key=form_id, defaults={"json": dumps(read_json(request))})
+    return HttpResponse(status=204)
 # endregion

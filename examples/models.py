@@ -107,3 +107,20 @@ class VariablePreset(models.Model):
 
     class Meta:
         db_table = 'variable_presets'
+
+
+class Order(models.Model):
+    """Work with Records: the orders a Dynamic Matrix reads and writes through its data source. Real columns, one row
+    per record, unlike the JSON documents of the other tables. The id is the source's keyField."""
+
+    customer = models.TextField(null=True)
+    country = models.TextField(null=True)
+    product = models.TextField(null=True)
+    quantity = models.IntegerField(null=True)
+    amount = models.FloatField(null=True)
+    ordered_on = models.TextField(null=True)   # YYYY-MM-DD, so date comparisons are text comparisons
+    status = models.TextField(null=True)
+    priority = models.BooleanField(default=False)   # 0 or 1
+
+    class Meta:
+        db_table = 'orders'

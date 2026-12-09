@@ -98,6 +98,7 @@ MIDDLEWARE = [
     'demo.upload_limit.DemoUploadLimitMiddleware',      # Demo only: 5 MB per file (DEMO_MODE)
     'demo.ai_limit.DemoAiLimitMiddleware',              # Demo only: 20 AI calls a day (DEMO_MODE)
     'demo.cache_header.DemoCacheHeaderMiddleware',      # Demo only: X-Demo-Cache on /api/countries
+    'demo.fail_write.DemoFailWriteMiddleware',          # Demo only: X-Demo-Fail fails a records-edit write
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
